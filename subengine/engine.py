@@ -35,7 +35,7 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) VLC-SubEngine/0.1"
 
 # ISO 639-1 (user input) -> set of ISO 639-2 forms used by OpenSubtitles/strem.io
 ISO1_TO_639_2 = {
-    "en": {"eng"}, "es": {"spa"}, "fr": {"fre"}, "de": {"deu"}, "it": {"ita"},
+    "en": {"eng"}, "es": {"spa"}, "fr": {"fra", "fre"}, "de": {"deu"}, "it": {"ita"},
     "pt": {"por"}, "ru": {"rus"}, "ar": {"ara"}, "ja": {"jpn"}, "ko": {"kor"},
     "zh": {"zho", "chi", "cmn"}, "tr": {"tur"}, "nl": {"nld", "dut"},
     "pl": {"pol"}, "sv": {"swe"}, "no": {"nor"}, "da": {"dan"}, "fi": {"fin"},
