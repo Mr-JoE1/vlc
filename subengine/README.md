@@ -70,12 +70,40 @@ python3 engine.py search "Caligula" 1979 es
 python3 engine.py download "<url>" /path/out.srt
 ```
 
-### Enabling the adult-archive sources (free keys)
+### Account sign-in / enabling vendors
+
+The engine supports **account sign-in** for keyed vendors — an API key, or
+username/password for login-based services. Keys are read from a `keys.json`
+file **or** environment variables (env vars override the file). Adding a new
+vendor = one provider module; the orchestrator never changes.
+
+`keys.json` (auto-loaded from `./keys.json`, `subengine/keys.json`,
+`~/.config/vlc-subengine/keys.json`, or `$SUBENGINE_KEYS`):
+
+```json
+{
+  "subdl":      { "api_key": "***" },
+  "subsource":  { "api_key": "***" },
+  "somevendor": { "username": "...", "password": "***" }
+}
+```
+
+Or via environment variables: `SUBDL_APIKEY`, `SUBSOURCE_APIKEY`,
+`OPENSUBTITLES_APIKEY`.
+
+Check which vendors are signed in:
 
 ```bash
-export SUBDL_APIKEY="***"          # subdl.com — free, instant
-export SUBSOURCE_APIKEY="***"      # subsource.net — free
+python3 engine.py keys
 ```
+
+**Where to get the free keys**
+- **SubDL** (Subscene archive — strong adult): create a free account at
+  subdl.com, open your panel → **API** section (`subdl.com/panel/api`), copy the
+  key. Free: 2,000 searches + 50 downloads/day.
+- **SubSource** (full Subscene DB — strong adult): create a free account at
+  subsource.net, open your dashboard → **API** tab → *Create an API key*.
+  Free: 60/min, 7,200/day.
 
 ## Status
 

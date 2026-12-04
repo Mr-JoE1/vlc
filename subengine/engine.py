@@ -16,7 +16,14 @@ CLI:
   python3 engine.py search  "<title>" <year> <lang>            # en|es|fr|...
   python3 engine.py imdb    <tt-id> <lang>
   python3 engine.py download <url> <dest>
-Env keys (optional):  SUBDL_APIKEY, SUBSOURCE_APIKEY
+  python3 engine.py keys                                     # show sign-in status
+
+Key / account sign-in (enables keyed vendors; env vars override the file):
+  * keys.json  (auto-loaded from ./keys.json, subengine/keys.json,
+    ~/.config/vlc-subengine/keys.json, or $SUBENGINE_KEYS):
+        {"subdl": {"api_key": "***"}, "subsource": {"api_key": "***"}}
+    Vendors that need a login can use {"username": "...", "password": "***"}.
+  * env vars: SUBDL_APIKEY, SUBSOURCE_APIKEY, OPENSUBTITLES_APIKEY
 """
 import os
 import re
@@ -51,6 +58,54 @@ def http_get(url, headers=None, timeout=15):
     req = urllib.request.Request(url, headers=h)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.status, r.headers, r.read()
+
+# ----------------------------------------------------------------------------
+# 0) Key / account sign-in — supports API keys AND username/password vendors
+# ----------------------------------------------------------------------------
+KEYS_ENV = {"subdl": "SUBDL_APIKEY", "subsource": "SUBSOURCE_APIKEY",
+            "opensubtitles": "OPENSUBTITLES_APIKEY"}
+
+def _key_file_candidates():
+    c = []
+    if os.environ.get("SUBENGINE_KEYS"):
+        c.append(os.environ["SUBENGINE_KEYS"])
+    c.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "keys.json"))
+    c.append(os.path.join(os.getcwd(), "keys.json"))
+    c.append(os.path.expanduser("~/.config/vlc-subengine/keys.json"))
+    return c
+
+_CONFIG_CACHE = None
+def load_config(force=False):
+    global _CONFIG_CACHE
+    if _CONFIG_CACHE is not None and not force:
+        return _CONFIG_CACHE
+    cfg = {}
+    for p in _key_file_candidates():
+        if p and os.path.isfile(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    cfg = json.load(f) or {}
+                cfg["_source"] = p
+                break
+            except Exception as e:
+                print("config: cannot read %s: %s" % (p, e), file=sys.stderr)
+    _CONFIG_CACHE = cfg
+    return cfg
+
+def provider_credentials(name):
+    """Credentials for a provider. Env var overrides keys.json. Supports both
+    api_key and username/password (for vendors that require a login)."""
+    c = load_config().get(name, {}) or {}
+    creds = {"api_key": c.get("api_key", ""), "username": c.get("username", ""),
+             "password": c.get("password", "")}
+    env = KEYS_ENV.get(name, "")
+    if env and os.environ.get(env):
+        creds["api_key"] = os.environ[env]
+    return creds
+
+def is_enabled(name):
+    c = provider_credentials(name)
+    return bool(c["api_key"] or c["username"])
 
 # ----------------------------------------------------------------------------
 # 1) IMDB resolver  (title + year -> tt id)  — from a4kSubtitles lib/video.py
@@ -137,7 +192,7 @@ def search_opensubtitles_quick(imdb_id, langs, preferred):
 # 3) Provider: SubDL (keyed)  — a4kSubtitles services/subdl.py  [STUB until key]
 # ----------------------------------------------------------------------------
 def search_subdl(imdb_id, year, langs, preferred):
-    key = os.environ.get("SUBDL_APIKEY", "")
+    key = provider_credentials("subdl")["api_key"]
     if not key:
         return []
     iso1 = ",".join(langs)
@@ -174,7 +229,7 @@ def search_subdl(imdb_id, year, langs, preferred):
 # 3b) Provider: SubSource (keyed)  — a4kSubtitles services/subsource.py [STUB]
 # ----------------------------------------------------------------------------
 def search_subsource(title, year, imdb_id, langs, preferred):
-    key = os.environ.get("SUBSOURCE_APIKEY", "")
+    key = provider_credentials("subsource")["api_key"]
     if not key:
         return []
     H = {"X-API-Key": key}
@@ -236,9 +291,9 @@ def search_all(imdb_id, title, year, langs, preferred):
     threads = [
         threading.Thread(target=run, args=("opensubtitles", lambda: search_opensubtitles_quick(imdb_id, langs, preferred))),
     ]
-    if os.environ.get("SUBDL_APIKEY"):
+    if is_enabled("subdl"):
         threads.append(threading.Thread(target=run, args=("subdl", lambda: search_subdl(imdb_id, year, langs, preferred))))
-    if os.environ.get("SUBSOURCE_APIKEY"):
+    if is_enabled("subsource"):
         threads.append(threading.Thread(target=run, args=("subsource", lambda: search_subsource(title, year, imdb_id, langs, preferred))))
     for t in threads:
         t.start()
@@ -333,6 +388,16 @@ def main():
         url, dest = sys.argv[2], sys.argv[3]
         download_sub(url, dest)
         print(json.dumps({"ok": True, "dest": dest, "bytes": os.path.getsize(dest)}))
+    elif cmd == "keys":
+        cfg = load_config()
+        out = {"config_file": cfg.get("_source", "(none)"), "providers": {}}
+        for name in ("opensubtitles", "subdl", "subsource"):
+            c = provider_credentials(name)
+            out["providers"][name] = {"enabled": is_enabled(name),
+                                      "has_api_key": bool(c["api_key"]),
+                                      "has_username": bool(c["username"])}
+        out["providers"]["opensubtitles_quick"] = {"enabled": True, "note": "no key required"}
+        print(json.dumps(out, indent=2))
     else:
         print("unknown command", file=sys.stderr); return 2
     return 0
