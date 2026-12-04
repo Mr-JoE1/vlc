@@ -398,6 +398,23 @@ def main():
                                       "has_username": bool(c["username"])}
         out["providers"]["opensubtitles_quick"] = {"enabled": True, "note": "no key required"}
         print(json.dumps(out, indent=2))
+    elif cmd == "find":
+        title, year, lang, dest = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+        imdb = resolve_imdb_id(title, year)
+        if not imdb:
+            print(json.dumps({"ok": False, "error": "no imdb id", "title": title, "year": year})); return 1
+        rows, failed = search_all(imdb, title, year, [lang], lang)
+        rows = rank_rows(rows, lang)
+        if not rows:
+            print(json.dumps({"ok": False, "imdb_id": imdb, "error": "no subtitles", "failed": failed})); return 1
+        top = rows[0]
+        try:
+            download_sub(top["action_args"]["url"], dest, top["action_args"].get("headers"))
+        except Exception as e:
+            print(json.dumps({"ok": False, "imdb_id": imdb, "error": "download failed: %s" % e, "top": top["name"]})); return 1
+        print(json.dumps({"ok": True, "imdb_id": imdb, "title": title, "lang": top["lang"],
+                          "service": top["service"], "name": top["name"], "dest": dest,
+                          "bytes": os.path.getsize(dest), "failed": failed, "total_found": len(rows)}))
     else:
         print("unknown command", file=sys.stderr); return 2
     return 0
